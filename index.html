@@ -178,8 +178,8 @@
   <div id="statusline"></div>
   <p class="footnote">
     Gain figures include dividends (ex-dividend dates falling inside each lot's holding period) on top of price change and sale proceeds.
-    “%/yr” is a money-weighted annualized return (XIRR). Quotes and dividend history come from Alpha Vantage and are cached locally
-    (quotes 30 min, dividends 7 days) to stay inside the free 25-requests/day limit. Sold lots use the sell price you entered.
+    “%/yr” is a money-weighted annualized return (XIRR). Live quotes come from Finnhub (or Alpha Vantage if no Finnhub key is set);
+    dividend history comes from Alpha Vantage and is cached for 7 days. Sold lots use the sell price you entered.
   </p>
 </div>
 
@@ -210,9 +210,14 @@
   <div class="modal">
     <h3>Settings</h3>
     <div class="field">
-      <label for="fApiKey">Alpha Vantage API key</label>
+      <label for="fFinnhubKey">Finnhub API key (recommended — live prices)</label>
+      <input id="fFinnhubKey" placeholder="YOUR_FINNHUB_KEY" autocomplete="off" />
+      <div class="hint">Free at <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> — 60 requests/min, used for live quotes. Leave blank to use Alpha Vantage for quotes instead.</div>
+    </div>
+    <div class="field">
+      <label for="fApiKey">Alpha Vantage API key (dividend history)</label>
       <input id="fApiKey" placeholder="YOUR_KEY" autocomplete="off" />
-      <div class="hint">Free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a> — used to fetch quotes and dividend history. Stored only in this browser (localStorage), never in the database.</div>
+      <div class="hint">Free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a> — used for dividend history (and quotes if no Finnhub key). Keys are stored only in this browser (localStorage), never in the database.</div>
     </div>
     <div class="actions">
       <button class="btn secondary" id="clearCacheBtn">Clear price cache</button>
@@ -305,9 +310,10 @@ function subscribeLots() {
 /* =====================================================================
    4. MARKET DATA  (Alpha Vantage, cached in localStorage)
    ===================================================================== */
-const QUOTE_TTL = 30 * 60 * 1000;              // 30 min
+const QUOTE_TTL = 5 * 60 * 1000;               // 5 min (Finnhub is generous)
 const DIV_TTL   = 7  * 24 * 60 * 60 * 1000;    // 7 days
-const apiKey  = () => localStorage.getItem("avKey") || "";
+const apiKey     = () => localStorage.getItem("avKey") || "";
+const finnhubKey = () => localStorage.getItem("fhKey") || "";
 const cacheGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const cacheSet = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
@@ -324,9 +330,20 @@ async function avFetch(params) {
 async function getQuote(ticker, force) {
   const key = "q_" + ticker, c = cacheGet(key);
   if (!force && c && Date.now() - c.at < QUOTE_TTL) return c;
-  const j = await avFetch({ function: "GLOBAL_QUOTE", symbol: ticker });
-  const price = parseFloat(j["Global Quote"]?.["05. price"]);
-  if (!isFinite(price)) throw new Error("No quote returned for " + ticker);
+  let price;
+  if (finnhubKey()) {
+    const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(ticker) + "&token=" + finnhubKey());
+    if (res.status === 401) throw new Error("Finnhub rejected the API key — check it in Settings.");
+    if (res.status === 429) throw new Error("Finnhub rate limit hit — wait a minute and refresh.");
+    if (!res.ok) throw new Error("Network error " + res.status);
+    const j = await res.json();
+    price = parseFloat(j.c);
+    if (!isFinite(price) || price === 0) throw new Error("No quote returned for " + ticker + " — check the ticker symbol.");
+  } else {
+    const j = await avFetch({ function: "GLOBAL_QUOTE", symbol: ticker });
+    price = parseFloat(j["Global Quote"]?.["05. price"]);
+    if (!isFinite(price)) throw new Error("No quote returned for " + ticker);
+  }
   const out = { price, at: Date.now() };
   cacheSet(key, out);
   return out;
@@ -347,7 +364,7 @@ async function getDividends(ticker, force) {
 async function refreshMarketData(force) {
   const tickers = [...new Set(lots.map(l => l.ticker))];
   if (!tickers.length) return;
-  if (!apiKey()) { status("Add your Alpha Vantage API key in Settings to fetch prices and dividends.", true); return; }
+  if (!apiKey() && !finnhubKey()) { status("Add your API keys in Settings to fetch prices and dividends.", true); return; }
   $("refreshBtn").disabled = true;
   let failed = null;
   for (const t of tickers) {
@@ -358,8 +375,12 @@ async function refreshMarketData(force) {
         const q = await getQuote(t, force);
         market[t].price = q.price; market[t].priceAt = q.at;
       }
-      const d = await getDividends(t, force);
-      market[t].dividends = d.list; market[t].divsAt = d.at;
+      if (apiKey()) {
+        const d = await getDividends(t, force);
+        market[t].dividends = d.list; market[t].divsAt = d.at;
+      } else if (!market[t].dividends) {
+        failed = "Prices loaded. Add an Alpha Vantage key in Settings to include dividends.";
+      }
       render(); // progressive update per ticker
     } catch (e) { failed = e.message; }
   }
@@ -556,9 +577,10 @@ $("lotSave").onclick = async () => {
 /* =====================================================================
    8. SETTINGS MODAL
    ===================================================================== */
-$("settingsBtn").onclick = () => { $("fApiKey").value = apiKey(); $("settingsOverlay").classList.add("show"); };
+$("settingsBtn").onclick = () => { $("fApiKey").value = apiKey(); $("fFinnhubKey").value = finnhubKey(); $("settingsOverlay").classList.add("show"); };
 $("settingsSave").onclick = () => {
   localStorage.setItem("avKey", $("fApiKey").value.trim());
+  localStorage.setItem("fhKey", $("fFinnhubKey").value.trim());
   $("settingsOverlay").classList.remove("show");
   refreshMarketData(false);
 };
