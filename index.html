@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ledger — Portfolio Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --paper:#F7F6F2;
+    --card:#FFFFFF;
+    --ink:#1A2420;
+    --ink-soft:#5C6862;
+    --rule:#D8D6CE;
+    --rule-strong:#1A2420;
+    --gain:#0E6B44;
+    --gain-bg:#E7F2EC;
+    --loss:#B3392B;
+    --loss-bg:#F7E9E6;
+    --accent:#0E6B44;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --sans:'Archivo',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{font-size:16px}
+  body{background:var(--paper);color:var(--ink);font-family:var(--sans);min-height:100vh}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* ---------- Auth screen ---------- */
+  #authScreen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;text-align:center}
+  .brand{font-family:var(--mono);font-weight:600;letter-spacing:.18em;text-transform:uppercase;font-size:.8rem;color:var(--ink-soft)}
+  #authScreen h1{font-size:clamp(2rem,5vw,3rem);font-weight:700;letter-spacing:-.02em;max-width:520px}
+  #authScreen p{color:var(--ink-soft);max-width:420px;line-height:1.5}
+  .gbtn{display:inline-flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border:none;font-family:var(--sans);font-weight:600;font-size:1rem;padding:14px 26px;border-radius:6px;cursor:pointer}
+  .gbtn:hover{background:#2b3a34}
+  .gbtn svg{background:#fff;border-radius:3px;padding:2px}
+  .setup-warn{border:1px solid var(--loss);background:var(--loss-bg);color:var(--loss);padding:12px 16px;border-radius:6px;font-size:.85rem;max-width:480px;line-height:1.5;text-align:left}
+  .setup-warn code{font-family:var(--mono);font-size:.8rem}
+
+  /* ---------- App shell ---------- */
+  #app{display:none;max-width:1080px;margin:0 auto;padding:28px 20px 80px}
+  header.top{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px}
+  .userbox{display:flex;align-items:center;gap:10px;font-size:.85rem;color:var(--ink-soft)}
+  .userbox img{width:28px;height:28px;border-radius:50%}
+  .linkbtn{background:none;border:none;color:var(--ink-soft);text-decoration:underline;cursor:pointer;font-size:.85rem;font-family:var(--sans)}
+  .linkbtn:hover{color:var(--ink)}
+
+  /* Statement header — the signature */
+  .statement{border-top:3px double var(--rule-strong);border-bottom:3px double var(--rule-strong);padding:28px 0;margin-bottom:8px}
+  .statement .label{font-family:var(--mono);text-transform:uppercase;letter-spacing:.16em;font-size:.7rem;color:var(--ink-soft);margin-bottom:8px}
+  .statement .total{font-family:var(--mono);font-weight:600;font-size:clamp(2.4rem,7vw,4rem);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+  .stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule);margin-bottom:36px}
+  .stat{background:var(--paper);padding:14px 0 16px}
+  .stat .label{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:.65rem;color:var(--ink-soft);margin-bottom:6px}
+  .stat .val{font-family:var(--mono);font-weight:500;font-size:1.15rem;font-variant-numeric:tabular-nums}
+  .pos{color:var(--gain)} .neg{color:var(--loss)}
+
+  .section-head{display:flex;justify-content:space-between;align-items:baseline;margin:8px 0 12px}
+  .section-head h2{font-size:1.05rem;font-weight:600;letter-spacing:-.01em}
+  .btn{background:var(--ink);color:#fff;border:none;padding:9px 16px;border-radius:5px;font-family:var(--sans);font-weight:600;font-size:.85rem;cursor:pointer}
+  .btn:hover{background:#2b3a34}
+  .btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+  .btn.secondary:hover{background:var(--ink);color:#fff}
+  .btn:disabled{opacity:.5;cursor:default}
+
+  /* Holdings table */
+  .tablewrap{overflow-x:auto;border:1px solid var(--rule);background:var(--card);border-radius:6px}
+  table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:820px}
+  th{font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em;font-size:.62rem;color:var(--ink-soft);text-align:right;padding:10px 12px;border-bottom:1px solid var(--rule-strong);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  td{padding:9px 12px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+  td.ticker{font-family:var(--mono);font-weight:600}
+  tr.stockrow{background:#F1F0EA}
+  tr.stockrow td{font-weight:600;border-bottom:1px solid var(--rule-strong)}
+  tr.lotrow td{color:var(--ink-soft);font-size:.8rem}
+  tr.lotrow td.ticker{color:var(--ink-soft);font-weight:400;padding-left:26px;font-size:.75rem}
+  tr.lotrow .rowactions{visibility:hidden}
+  tr.lotrow:hover .rowactions{visibility:visible}
+  .tag{display:inline-block;font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;padding:2px 7px;border-radius:3px}
+  .tag.sold{background:var(--rule);color:var(--ink-soft)}
+  .tag.open{background:var(--gain-bg);color:var(--gain)}
+  .iconbtn{background:none;border:none;cursor:pointer;font-size:.8rem;color:var(--ink-soft);padding:2px 4px}
+  .iconbtn:hover{color:var(--loss)}
+  .empty{padding:48px 24px;text-align:center;color:var(--ink-soft);line-height:1.6}
+
+  .footnote{font-size:.72rem;color:var(--ink-soft);margin-top:12px;line-height:1.6}
+  #statusline{font-family:var(--mono);font-size:.7rem;color:var(--ink-soft);margin-top:8px;min-height:1em}
+  #statusline.err{color:var(--loss)}
+
+  /* ---------- Modal ---------- */
+  .overlay{display:none;position:fixed;inset:0;background:rgba(26,36,32,.45);z-index:50;align-items:flex-start;justify-content:center;padding:6vh 16px}
+  .overlay.show{display:flex}
+  .modal{background:var(--card);border-radius:8px;max-width:440px;width:100%;padding:26px;border-top:3px double var(--rule-strong)}
+  .modal h3{font-size:1.05rem;margin-bottom:18px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-family:var(--mono);text-transform:uppercase;letter-spacing:.12em;font-size:.62rem;color:var(--ink-soft);margin-bottom:5px}
+  .field input{width:100%;padding:10px 12px;border:1px solid var(--rule);border-radius:5px;font-family:var(--mono);font-size:.9rem;background:var(--paper);color:var(--ink)}
+  .field input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+  .field .hint{font-size:.7rem;color:var(--ink-soft);margin-top:4px;line-height:1.5}
+  .field .hint a{color:var(--accent)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .modal .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+  .formerr{color:var(--loss);font-size:.78rem;margin-top:10px;min-height:1em}
+
+  @media (prefers-reduced-motion:no-preference){
+    .modal{animation:pop .18s ease-out}
+    @keyframes pop{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+  }
+  @media (max-width:640px){
+    .statement{padding:20px 0}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ AUTH SCREEN ============ -->
+<div id="authScreen">
+  <div class="brand">Ledger · Portfolio Tracker</div>
+  <h1>Every share, every dividend, one statement.</h1>
+  <p>Track your lots, sold positions and dividend income. Sign in to load your portfolio — data is stored privately in your own Firebase project.</p>
+  <div id="configWarn" class="setup-warn" style="display:none">
+    <strong>Setup needed:</strong> open <code>index.html</code> and replace the <code>firebaseConfig</code> placeholder near the bottom with your project's config from the Firebase console (Project settings → Your apps → Web app). See <code>README.md</code>.
+  </div>
+  <button class="gbtn" id="signInBtn">
+    <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+    Sign in with Google
+  </button>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app">
+  <header class="top">
+    <div class="brand">Ledger · Portfolio Tracker</div>
+    <div class="userbox">
+      <img id="userPhoto" alt="" referrerpolicy="no-referrer" />
+      <span id="userName"></span>
+      <button class="linkbtn" id="settingsBtn">Settings</button>
+      <button class="linkbtn" id="signOutBtn">Sign out</button>
+    </div>
+  </header>
+
+  <section class="statement">
+    <div class="label">Portfolio value · open positions at market</div>
+    <div class="total num" id="totalValue">$0.00</div>
+  </section>
+
+  <div class="stat-row">
+    <div class="stat"><div class="label">Gain overall</div><div class="val" id="statOverall">—</div></div>
+    <div class="stat"><div class="label">Gain / year (XIRR)</div><div class="val" id="statAnnual">—</div></div>
+    <div class="stat"><div class="label">Dividends collected</div><div class="val" id="statDivs">—</div></div>
+    <div class="stat"><div class="label">Total invested</div><div class="val" id="statInvested">—</div></div>
+    <div class="stat"><div class="label">Realized from sales</div><div class="val" id="statRealized">—</div></div>
+  </div>
+
+  <div class="section-head">
+    <h2>Holdings</h2>
+    <div style="display:flex;gap:10px">
+      <button class="btn secondary" id="refreshBtn">Refresh prices</button>
+      <button class="btn" id="addBtn">+ Add lot</button>
+    </div>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Ticker / lot</th><th>Status</th><th>Shares</th><th>Cost basis</th>
+          <th>Price now</th><th>Market value</th><th>Dividends</th><th>Gain</th><th>Gain %</th><th>%/yr</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="11" class="empty">No lots yet. Add your first purchase with <strong>+ Add lot</strong>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div id="statusline"></div>
+  <p class="footnote">
+    Gain figures include dividends (ex-dividend dates falling inside each lot's holding period) on top of price change and sale proceeds.
+    “%/yr” is a money-weighted annualized return (XIRR). Quotes and dividend history come from Alpha Vantage and are cached locally
+    (quotes 30 min, dividends 7 days) to stay inside the free 25-requests/day limit. Sold lots use the sell price you entered.
+  </p>
+</div>
+
+<!-- ============ ADD/EDIT LOT MODAL ============ -->
+<div class="overlay" id="lotOverlay">
+  <div class="modal">
+    <h3 id="lotModalTitle">Add lot</h3>
+    <div class="field"><label for="fTicker">Ticker</label><input id="fTicker" placeholder="AAPL" autocomplete="off" /></div>
+    <div class="grid2">
+      <div class="field"><label for="fShares">Shares</label><input id="fShares" type="number" step="any" min="0" placeholder="10" /></div>
+      <div class="field"><label for="fPrice">Purchase price ($/share)</label><input id="fPrice" type="number" step="any" min="0" placeholder="182.50" /></div>
+    </div>
+    <div class="field"><label for="fDate">Purchase date</label><input id="fDate" type="date" /></div>
+    <div class="grid2">
+      <div class="field"><label for="fSellDate">Sell date (optional)</label><input id="fSellDate" type="date" /></div>
+      <div class="field"><label for="fSellPrice">Sell price ($/share)</label><input id="fSellPrice" type="number" step="any" min="0" placeholder="—" /></div>
+    </div>
+    <div class="formerr" id="lotErr"></div>
+    <div class="actions">
+      <button class="btn secondary" id="lotCancel">Cancel</button>
+      <button class="btn" id="lotSave">Save lot</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SETTINGS MODAL ============ -->
+<div class="overlay" id="settingsOverlay">
+  <div class="modal">
+    <h3>Settings</h3>
+    <div class="field">
+      <label for="fApiKey">Alpha Vantage API key</label>
+      <input id="fApiKey" placeholder="YOUR_KEY" autocomplete="off" />
+      <div class="hint">Free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a> — used to fetch quotes and dividend history. Stored only in this browser (localStorage), never in the database.</div>
+    </div>
+    <div class="actions">
+      <button class="btn secondary" id="clearCacheBtn">Clear price cache</button>
+      <button class="btn" id="settingsSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+/* =====================================================================
+   1. FIREBASE SETUP  —  PASTE YOUR CONFIG HERE
+   Firebase console → Project settings → General → Your apps → Web app
+   ===================================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyArbzLQUDJcER6uEid4OO8yCXdNLQ6L8vk",
+  authDomain: "portfolio-tracker-f57c3.firebaseapp.com",
+  projectId: "portfolio-tracker-f57c3",
+  storageBucket: "portfolio-tracker-f57c3.firebasestorage.app",
+  messagingSenderId: "375834790248",
+  appId: "1:375834790248:web:04d06163a6c950c0e06edd",
+  measurementId: "G-HQDMFKHDHP"
+};
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const configured = firebaseConfig.apiKey !== "PASTE_YOUR_API_KEY";
+if (!configured) document.getElementById("configWarn").style.display = "block";
+
+const app  = configured ? initializeApp(firebaseConfig) : null;
+const auth = configured ? getAuth(app) : null;
+const db   = configured ? getFirestore(app) : null;
+
+/* =====================================================================
+   2. STATE + DOM HELPERS
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+let user = null;
+let lots = [];            // {id, ticker, shares, purchaseDate, purchasePrice, sellDate?, sellPrice?}
+let unsubLots = null;
+let editingLotId = null;
+let market = {};          // ticker -> { price, priceAt, dividends:[{date, amount}], divsAt }
+
+const fmtUSD = n => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fmtPct = n => (n >= 0 ? "+" : "") + (n * 100).toFixed(2) + "%";
+const cls    = n => n >= 0 ? "pos" : "neg";
+const today  = () => new Date().toISOString().slice(0, 10);
+const status = (msg, err = false) => { const s = $("statusline"); s.textContent = msg; s.className = err ? "err" : ""; };
+
+/* =====================================================================
+   3. AUTH
+   ===================================================================== */
+$("signInBtn").onclick = async () => {
+  if (!configured) { $("configWarn").style.display = "block"; return; }
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch (e) { alert("Sign-in failed: " + e.message); }
+};
+$("signOutBtn").onclick = () => signOut(auth);
+
+if (configured) onAuthStateChanged(auth, u => {
+  user = u;
+  if (u) {
+    $("authScreen").style.display = "none";
+    $("app").style.display = "block";
+    $("userName").textContent = u.displayName || u.email;
+    $("userPhoto").src = u.photoURL || "";
+    subscribeLots();
+  } else {
+    $("authScreen").style.display = "flex";
+    $("app").style.display = "none";
+    if (unsubLots) { unsubLots(); unsubLots = null; }
+    lots = []; render();
+  }
+});
+
+function subscribeLots() {
+  const q = query(collection(db, "users", user.uid, "lots"), orderBy("purchaseDate"));
+  unsubLots = onSnapshot(q, snap => {
+    lots = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+    refreshMarketData(false);   // fetch anything missing, cache-first
+  }, e => status("Database error: " + e.message, true));
+}
+
+/* =====================================================================
+   4. MARKET DATA  (Alpha Vantage, cached in localStorage)
+   ===================================================================== */
+const QUOTE_TTL = 30 * 60 * 1000;              // 30 min
+const DIV_TTL   = 7  * 24 * 60 * 60 * 1000;    // 7 days
+const apiKey  = () => localStorage.getItem("avKey") || "";
+const cacheGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const cacheSet = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+async function avFetch(params) {
+  const url = "https://www.alphavantage.co/query?" + new URLSearchParams({ ...params, apikey: apiKey() });
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Network error " + res.status);
+  const j = await res.json();
+  if (j["Note"] || j["Information"]) throw new Error("Alpha Vantage rate limit reached (25 requests/day on the free tier). Cached data is shown; try again later.");
+  if (j["Error Message"]) throw new Error("Unknown ticker or bad request.");
+  return j;
+}
+
+async function getQuote(ticker, force) {
+  const key = "q_" + ticker, c = cacheGet(key);
+  if (!force && c && Date.now() - c.at < QUOTE_TTL) return c;
+  const j = await avFetch({ function: "GLOBAL_QUOTE", symbol: ticker });
+  const price = parseFloat(j["Global Quote"]?.["05. price"]);
+  if (!isFinite(price)) throw new Error("No quote returned for " + ticker);
+  const out = { price, at: Date.now() };
+  cacheSet(key, out);
+  return out;
+}
+
+async function getDividends(ticker, force) {
+  const key = "d_" + ticker, c = cacheGet(key);
+  if (!force && c && Date.now() - c.at < DIV_TTL) return c;
+  const j = await avFetch({ function: "DIVIDENDS", symbol: ticker });
+  const list = (j.data || [])
+    .map(d => ({ date: d.ex_dividend_date, amount: parseFloat(d.amount) }))
+    .filter(d => d.date && isFinite(d.amount));
+  const out = { list, at: Date.now() };
+  cacheSet(key, out);
+  return out;
+}
+
+async function refreshMarketData(force) {
+  const tickers = [...new Set(lots.map(l => l.ticker))];
+  if (!tickers.length) return;
+  if (!apiKey()) { status("Add your Alpha Vantage API key in Settings to fetch prices and dividends.", true); return; }
+  $("refreshBtn").disabled = true;
+  let failed = null;
+  for (const t of tickers) {
+    market[t] = market[t] || {};
+    try {
+      const needsQuote = lots.some(l => l.ticker === t && !l.sellDate); // only open lots need a live price
+      if (needsQuote) {
+        const q = await getQuote(t, force);
+        market[t].price = q.price; market[t].priceAt = q.at;
+      }
+      const d = await getDividends(t, force);
+      market[t].dividends = d.list; market[t].divsAt = d.at;
+      render(); // progressive update per ticker
+    } catch (e) { failed = e.message; }
+  }
+  $("refreshBtn").disabled = false;
+  status(failed ? failed : "Prices updated " + new Date().toLocaleTimeString(), !!failed);
+  render();
+}
+$("refreshBtn").onclick = () => refreshMarketData(true);
+
+/* =====================================================================
+   5. CALCULATION ENGINE
+   ===================================================================== */
+// Dividends whose ex-date falls inside [purchase, sell-or-today], per share × shares
+function lotDividends(lot) {
+  const divs = market[lot.ticker]?.dividends;
+  if (!divs) return 0;
+  const end = lot.sellDate || today();
+  return divs
+    .filter(d => d.date >= lot.purchaseDate && d.date <= end)
+    .reduce((s, d) => s + d.amount * lot.shares, 0);
+}
+
+function lotMetrics(lot) {
+  const cost = lot.purchasePrice * lot.shares;
+  const divs = lotDividends(lot);
+  const sold = !!lot.sellDate;
+  const price = market[lot.ticker]?.price;
+  const value = sold ? 0 : (price != null ? price * lot.shares : null);        // market value of open lot
+  const proceeds = sold ? lot.sellPrice * lot.shares : 0;
+  const gain = (sold ? proceeds : (value ?? cost)) + divs - cost;              // falls back to cost (0 gain) if no quote yet
+  const priced = sold || price != null;
+  return { cost, divs, sold, price, value: value ?? 0, proceeds, gain, gainPct: cost > 0 ? gain / cost : 0, priced };
+}
+
+// Cash flows for XIRR: buys out, dividends + sales + current value in
+function lotCashflows(lot) {
+  const m = lotMetrics(lot);
+  const flows = [{ date: lot.purchaseDate, amt: -m.cost }];
+  const divs = market[lot.ticker]?.dividends || [];
+  const end = lot.sellDate || today();
+  for (const d of divs) if (d.date >= lot.purchaseDate && d.date <= end)
+    flows.push({ date: d.date, amt: d.amount * lot.shares });
+  if (m.sold) flows.push({ date: lot.sellDate, amt: m.proceeds });
+  else if (m.price != null) flows.push({ date: today(), amt: m.value });
+  return flows;
+}
+
+function xirr(flows) {
+  if (flows.length < 2) return null;
+  const t0 = new Date(flows[0].date).getTime();
+  const yrs = f => (new Date(f.date).getTime() - t0) / (365.25 * 24 * 3600 * 1000);
+  if (!flows.some(f => f.amt > 0) || !flows.some(f => f.amt < 0)) return null;
+  const npv = r => flows.reduce((s, f) => s + f.amt / Math.pow(1 + r, yrs(f)), 0);
+  let lo = -0.9999, hi = 10;
+  let flo = npv(lo), fhi = npv(hi);
+  if (flo * fhi > 0) return null;               // no sign change → no solution in range
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2, fm = npv(mid);
+    if (Math.abs(fm) < 1e-7) return mid;
+    if (flo * fm < 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
+  }
+  return (lo + hi) / 2;
+}
+
+/* =====================================================================
+   6. RENDER
+   ===================================================================== */
+function render() {
+  const tbody = $("rows");
+  if (!lots.length) {
+    tbody.innerHTML = '<tr><td colspan="11" class="empty">No lots yet. Add your first purchase with <strong>+ Add lot</strong>.</td></tr>';
+    $("totalValue").textContent = "$0.00";
+    for (const id of ["statOverall","statAnnual","statDivs","statInvested","statRealized"]) $(id).textContent = "—";
+    return;
+  }
+
+  // Group lots by ticker
+  const byTicker = {};
+  for (const l of lots) (byTicker[l.ticker] = byTicker[l.ticker] || []).push(l);
+
+  let totValue = 0, totCost = 0, totDivs = 0, totGain = 0, totProceeds = 0, allPriced = true;
+  const allFlows = [];
+  let html = "";
+
+  for (const t of Object.keys(byTicker).sort()) {
+    const group = byTicker[t];
+    let gCost = 0, gDivs = 0, gValue = 0, gGain = 0, gShares = 0, gFlows = [];
+    const lotRows = group.map(l => {
+      const m = lotMetrics(l);
+      gCost += m.cost; gDivs += m.divs; gValue += m.value; gGain += m.gain;
+      if (!m.sold) gShares += l.shares;
+      if (!m.priced) allPriced = false;
+      const fl = lotCashflows(l); gFlows.push(...fl); allFlows.push(...fl);
+      const r = xirr(fl.slice().sort((a,b)=>a.date<b.date?-1:1));
+      return `<tr class="lotrow">
+        <td class="ticker">${l.purchaseDate} @ ${fmtUSD(l.purchasePrice)}</td>
+        <td>${m.sold ? `<span class="tag sold">SOLD ${l.sellDate}</span>` : '<span class="tag open">OPEN</span>'}</td>
+        <td class="num">${l.shares}</td>
+        <td class="num">${fmtUSD(m.cost)}</td>
+        <td class="num">${m.sold ? fmtUSD(l.sellPrice) : (m.price != null ? fmtUSD(m.price) : "…")}</td>
+        <td class="num">${m.sold ? fmtUSD(m.proceeds) : fmtUSD(m.value)}</td>
+        <td class="num">${fmtUSD(m.divs)}</td>
+        <td class="num ${cls(m.gain)}">${fmtUSD(m.gain)}</td>
+        <td class="num ${cls(m.gainPct)}">${fmtPct(m.gainPct)}</td>
+        <td class="num">${r != null ? fmtPct(r) : "—"}</td>
+        <td class="rowactions">
+          <button class="iconbtn" data-edit="${l.id}" title="Edit">✎</button>
+          <button class="iconbtn" data-del="${l.id}" title="Delete">✕</button>
+        </td>
+      </tr>`;
+    }).join("");
+
+    totValue += gValue; totCost += gCost; totDivs += gDivs; totGain += gGain;
+    totProceeds += group.reduce((s,l)=> s + (l.sellDate ? l.sellPrice*l.shares : 0), 0);
+    const gR = xirr(gFlows.slice().sort((a,b)=>a.date<b.date?-1:1));
+    const px = market[t]?.price;
+
+    html += `<tr class="stockrow">
+      <td class="ticker">${t}</td>
+      <td></td>
+      <td class="num">${gShares}</td>
+      <td class="num">${fmtUSD(gCost)}</td>
+      <td class="num">${px != null ? fmtUSD(px) : "…"}</td>
+      <td class="num">${fmtUSD(gValue)}</td>
+      <td class="num">${fmtUSD(gDivs)}</td>
+      <td class="num ${cls(gGain)}">${fmtUSD(gGain)}</td>
+      <td class="num ${cls(gGain)}">${gCost>0?fmtPct(gGain/gCost):"—"}</td>
+      <td class="num">${gR != null ? fmtPct(gR) : "—"}</td>
+      <td></td>
+    </tr>` + lotRows;
+  }
+
+  tbody.innerHTML = html;
+  tbody.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openLotModal(b.dataset.edit));
+  tbody.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (confirm("Delete this lot?")) await deleteDoc(doc(db, "users", user.uid, "lots", b.dataset.del));
+  });
+
+  $("totalValue").textContent = fmtUSD(totValue) + (allPriced ? "" : " *");
+  $("statOverall").innerHTML  = `<span class="${cls(totGain)}">${totCost>0?fmtPct(totGain/totCost):"—"}</span>`;
+  const r = xirr(allFlows.slice().sort((a,b)=>a.date<b.date?-1:1));
+  $("statAnnual").innerHTML   = r != null ? `<span class="${cls(r)}">${fmtPct(r)}</span>` : "—";
+  $("statDivs").textContent   = fmtUSD(totDivs);
+  $("statInvested").textContent = fmtUSD(totCost);
+  $("statRealized").textContent = fmtUSD(totProceeds);
+}
+
+/* =====================================================================
+   7. LOT MODAL (add / edit)
+   ===================================================================== */
+function openLotModal(id = null) {
+  editingLotId = id;
+  const l = id ? lots.find(x => x.id === id) : null;
+  $("lotModalTitle").textContent = id ? "Edit lot" : "Add lot";
+  $("fTicker").value = l?.ticker || "";
+  $("fShares").value = l?.shares ?? "";
+  $("fPrice").value  = l?.purchasePrice ?? "";
+  $("fDate").value   = l?.purchaseDate || today();
+  $("fSellDate").value  = l?.sellDate || "";
+  $("fSellPrice").value = l?.sellPrice ?? "";
+  $("lotErr").textContent = "";
+  $("lotOverlay").classList.add("show");
+  $("fTicker").focus();
+}
+$("addBtn").onclick = () => openLotModal();
+$("lotCancel").onclick = () => $("lotOverlay").classList.remove("show");
+
+$("lotSave").onclick = async () => {
+  const ticker = $("fTicker").value.trim().toUpperCase();
+  const shares = parseFloat($("fShares").value);
+  const purchasePrice = parseFloat($("fPrice").value);
+  const purchaseDate = $("fDate").value;
+  const sellDate = $("fSellDate").value || null;
+  const sellPrice = $("fSellPrice").value ? parseFloat($("fSellPrice").value) : null;
+  const err = m => { $("lotErr").textContent = m; };
+
+  if (!/^[A-Z.\-]{1,10}$/.test(ticker)) return err("Enter a valid ticker symbol.");
+  if (!(shares > 0)) return err("Shares must be greater than 0.");
+  if (!(purchasePrice >= 0)) return err("Enter a purchase price.");
+  if (!purchaseDate) return err("Enter a purchase date.");
+  if (purchaseDate > today()) return err("Purchase date can't be in the future.");
+  if (sellDate && sellDate < purchaseDate) return err("Sell date is before the purchase date.");
+  if (sellDate && !(sellPrice >= 0)) return err("A sold lot needs its sell price to calculate the gain.");
+  if (!sellDate && sellPrice != null) return err("Sell price given but no sell date — add the date or clear the price.");
+
+  const data = { ticker, shares, purchasePrice, purchaseDate, sellDate, sellPrice };
+  try {
+    if (editingLotId) await updateDoc(doc(db, "users", user.uid, "lots", editingLotId), data);
+    else await addDoc(collection(db, "users", user.uid, "lots"), data);
+    $("lotOverlay").classList.remove("show");
+  } catch (e) { err("Save failed: " + e.message); }
+};
+
+/* =====================================================================
+   8. SETTINGS MODAL
+   ===================================================================== */
+$("settingsBtn").onclick = () => { $("fApiKey").value = apiKey(); $("settingsOverlay").classList.add("show"); };
+$("settingsSave").onclick = () => {
+  localStorage.setItem("avKey", $("fApiKey").value.trim());
+  $("settingsOverlay").classList.remove("show");
+  refreshMarketData(false);
+};
+$("clearCacheBtn").onclick = () => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith("q_") || k.startsWith("d_")) localStorage.removeItem(k);
+  market = {}; status("Cache cleared."); render();
+};
+
+// Close modals on backdrop click / Escape
+for (const ov of [$("lotOverlay"), $("settingsOverlay")])
+  ov.addEventListener("click", e => { if (e.target === ov) ov.classList.remove("show"); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") for (const ov of [$("lotOverlay"), $("settingsOverlay")]) ov.classList.remove("show");
+});
+</script>
+</body>
+</html>
